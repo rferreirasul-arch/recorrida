@@ -26,7 +26,7 @@ Celular (app da propriedade)  ──►  Apps Script da planilha  ──►  Pla
 
 ```bash
 python3 ferramentas/gerar.py sanga-dos-touros    # uma propriedade
-python3 ferramentas/gerar.py --todas             # todas (a Santa Rita está congelada: não é gerada)
+python3 ferramentas/gerar.py --todas             # todas
 ```
 
 O `gerar.py` lê as imagens de `Recorrida app/Propriedades/<pastaRegistro>/marca/` (OneDrive). O que faltar vem da
