@@ -137,7 +137,6 @@ function combina(item, q) {
 }
 const acharItem = (lista, nome) => lista.find((i) => mesmoNome(i.nome, nome))
   || lista.find((i) => String(i.alternativos || "").split(/[;,]/).some((a) => a.trim() && mesmoNome(a, nome)));
-const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
 const kgDoMineral = (nome) => Number(acharItem(catalogo.minerais, nome)?.kg) || 0;
 
 // =====================================================================
@@ -557,13 +556,12 @@ function renderPotLista() {
   if (!norm(q)) {
     const prox = lista.filter((x) => x.d).sort((a, b) => a.d.m - b.d.m).slice(0, 5);
     if (prox.length) html += sec("Mais próximos") + prox.map(item).join("") + sec("Todos os potreiros");
-    html += lista.slice().sort((a, b) => porNome(a.p, b.p)).map(item).join("");
+    html += lista.map(item).join("");
   } else {
     const nq = norm(q);
     const achados = lista.filter((x) => combina(x.p, q)).sort((a, b) =>
       (norm(b.p.nome).startsWith(nq) - norm(a.p.nome).startsWith(nq))
-      || ((a.d?.m ?? Infinity) - (b.d?.m ?? Infinity))
-      || porNome(a.p, b.p));
+      || ((a.d?.m ?? Infinity) - (b.d?.m ?? Infinity) || 0));
     html += achados.length ? achados.map(item).join("") : `<p class="pot-vazio">Nenhum potreiro com “${esc(q.trim())}”.</p>`;
     if (!achados.some((x) => mesmoNome(x.p.nome, q))) {
       html += `<button type="button" class="pot-add" data-novo-pot>+ Adicionar potreiro “${esc(q.trim())}”</button>`;
@@ -777,9 +775,8 @@ function abrirCombo(inp, filtrar) {
   const box = inp.parentElement;
   const tipo = box.dataset.tipo;
   const q = filtrar ? inp.value : "";
-  // Categorias na sequência da aba Categorias; minerais em ordem alfabética
+  // Na mesma sequência das linhas da planilha (nos motivos, das colunas)
   const itens = listaDoTipo(tipo).filter((i) => i.ativo !== false && combina(i, q));
-  if (tipo !== "categoria") itens.sort(porNome);
   let html = itens.map((i) => {
     const extra = tipo === "mineral" && i.kg ? `<small>${i.kg} kg/sc</small>` : "";
     return `<button type="button" data-opcao="${esc(i.nome)}" class="${mesmoNome(i.nome, inp.value) ? "sel" : ""}">${esc(i.nome)}${extra}</button>`;
@@ -2054,7 +2051,7 @@ function editar(id) {
 // Transferência entre potreiros: prévia da lotação do outro potreiro e registro automático
 // =====================================================================
 const outrosPotreiros = () => catalogo.potreiros.filter((p) => p.ativo !== false && !mesmoNome(p.nome, potSel))
-  .map((p) => p.nome).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  .map((p) => p.nome);
 
 // Lista de potreiros do quadro. Em cima, "Já atualizado no outro potreiro" (não mexe no outro).
 // Em "Vieram", só os que têm a categoria na lotação (com a quantidade), com a opção de ver todos.
@@ -2515,7 +2512,7 @@ function renderLotacao() {
   // Categorias: um ou mais, "OU" entre elas; "E" com os cartões de cima
   const q = $("#lot-q").value;
   const passaCat = (l) => !catFiltro.size || (l.grupo === "ocupados" && l.lot.animais.some((a) => catFiltro.has(a.categoria)));
-  const vis = linhas.filter((l) => passaTopo(l) && passaCat(l) && combina(l.p, q)).sort((a, b) => porNome(a.p, b.p));
+  const vis = linhas.filter((l) => passaTopo(l) && passaCat(l) && combina(l.p, q));
   // Tabela compacta: Potreiro | Animais | Última atualização (tocar na linha abre o registro)
   const linha = (l) => {
     const animais = l.grupo === "ocupados"
