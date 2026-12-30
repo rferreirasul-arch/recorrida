@@ -19,7 +19,7 @@ Celular (app da propriedade)  ──►  Apps Script da planilha  ──►  Pla
 | Pasta | Conteúdo |
 |---|---|
 | `nucleo/` | código do app, **igual para todas** (app.js, styles.css; index.html, manifest, privacidade e sw.js com `{{CAMPOS}}`) |
-| `propriedades/<slug>/` | `propriedade.json` (nome, cores, URL do servidor, nomes de armazenamento), `catalogo.json` (listas iniciais), `img/` |
+| `propriedades/<slug>/` | `propriedade.json` (nome, cores, URL do servidor, nomes de armazenamento), `catalogo.json` (listas iniciais), `icone-base.png` (marca do ícone, sem o nome), `img/` |
 | `<slug>/` | app publicado da propriedade, **gerado** (não editar à mão) |
 | `apps-script/` | servidor: `Code.gs`, `Painel.gs`, `Dropbox.gs`, `Cadastro.gs` (biblioteca "Recorrida Núcleo") e `Ponte.gs` (vai em cada planilha) |
 | `ferramentas/` | `gerar.py` (monta `<slug>/`), `gerar_cadastro.py`, `fluxograma.py`, `gerar_roteiro.py`, `gerar_controle.py`, `gerar_boas_vindas.py` |
@@ -31,6 +31,9 @@ python3 ferramentas/gerar.py --todas             # todas
 
 O `gerar.py` lê as imagens de `Recorrida app/Propriedades/<pastaRegistro>/marca/` (OneDrive). O que faltar vem da
 Santa Rita. A versão do cache (`sw.js`) muda sozinha quando algum arquivo muda.
+
+**Ícone:** o `gerar.py` põe a marca da propriedade e escreve "Recorrida" embaixo. O `icone.png` da pasta `marca/` deve ter
+só a marca, sobre fundo liso e sem o nome do app.
 
 **Campos do `propriedade.json`:** `slug`, `nomeCompleto`, `nomeCurto`, `nomeIcone` (até 12 letras), `corTema`,
 `corFundo`, `apiUrl` (/exec; vazio = modo demonstração), `clientId`, `planilhaUrl`, `banco` e `prefixo` (**únicos
@@ -47,7 +50,7 @@ O servidor manda essa configuração no `sync` e no `ping`, e o app guarda no ap
 
 | Aba | O que faz |
 |---|---|
-| **Registro** | Escolhe o potreiro (próximos pelo GPS ou busca por parte do nome, sem acento/maiúscula), marca a localização dos cochos, informa animais e/ou mineral |
+| **Registro** | Escolhe o potreiro (o GPS sugere os mais próximos e mostra "Você está aqui", sem escolher sozinho; ou busca por parte do nome, sem acento/maiúscula), marca a localização dos cochos, informa animais e/ou mineral |
 | **Lotação** | Animais em cada potreiro pela última recorrida com contagem. Tocar num potreiro abre o registro dele |
 | **Registros** | Recorridas lançadas, com filtros, edição, exclusão e CSV |
 | **Painel** | Animais hoje, sacos e kg no período, mineral por produto, consumo estimado (g/cab/dia) e dias sem abastecer |

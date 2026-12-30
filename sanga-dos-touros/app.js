@@ -370,7 +370,6 @@ async function registrarAlteracao(a) {
 let pos = null;           // { lat, lon, acc, t }
 let gpsMsg = "";
 let buscandoGps = false;
-let autoEscolhaFeita = false;
 
 function atualizarGps(forcar = false) {
   if (!navigator.geolocation) { gpsMsg = "Este aparelho não informa a localização."; renderGps(); return; }
@@ -386,7 +385,6 @@ function atualizarGps(forcar = false) {
       gpsMsg = "";
       renderGps();
       renderPotLista();
-      escolherPelaLocalizacao();
     },
     (e) => {
       buscandoGps = false;
@@ -539,6 +537,8 @@ const txtMinerais = (r) => (r.minerais || []).map((m) => `${fmtQ(m.sacos)} sc ${
 // =====================================================================
 let potSel = null; // nome do potreiro escolhido
 
+// A localização só sugere (mais próximos primeiro, "Você está aqui"); quem escolhe é sempre a pessoa,
+// porque muitas vezes se lança a recorrida de outro potreiro
 function renderPotLista() {
   const q = $("#pot-q").value;
   const estado = estadoPotreiros();
@@ -570,14 +570,14 @@ function renderPotLista() {
   $("#pot-lista").innerHTML = html;
 }
 
-function escolherPotreiro(nome, { auto = false, preencher = true } = {}) {
+function escolherPotreiro(nome, { preencher = true } = {}) {
   const p = catalogo.potreiros.find((i) => mesmoNome(i.nome, nome));
   potSel = p ? p.nome : nome;
   $("#pot-busca").hidden = true;
   $("#pot-escolhido").hidden = false;
   $("#pe-nome").textContent = potSel;
   const d = p && distanciaPotreiro(p);
-  $("#pe-info").textContent = auto ? "Escolhido pela sua localização" : d ? fmtDist(d) : "";
+  $("#pe-info").textContent = d ? fmtDist(d) : "";
   $("#pot-q").classList.remove("erro");
 
   const lot = ultimoDoPotreiro(potSel, "lotacao", editId);
@@ -602,15 +602,6 @@ function trocarPotreiro() {
   renderPotLista();
   atualizarGps();
   $("#pot-q").focus();
-}
-
-// Se a pessoa está dentro do contorno de um único potreiro, ele já vem escolhido
-function escolherPelaLocalizacao() {
-  if (autoEscolhaFeita || potSel || editId || !pos || pos.acc > 50) return;
-  const dentro = catalogo.potreiros.filter((p) => p.ativo !== false && distanciaPotreiro(p)?.aqui);
-  if (dentro.length !== 1) return;
-  autoEscolhaFeita = true;
-  escolherPotreiro(dentro[0].nome, { auto: true });
 }
 
 function renderBotaoCochos() {
@@ -1984,7 +1975,6 @@ function limparForm() {
   form().reset();
   campo("data").value = hojeISO();
   potSel = null;
-  autoEscolhaFeita = false;
   $("#pot-escolhido").hidden = true;
   $("#pot-busca").hidden = false;
   $("#pot-q").value = "";

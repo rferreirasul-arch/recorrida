@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 RAIZ = Path(__file__).resolve().parent.parent
 NUCLEO = RAIZ / "nucleo"
@@ -38,6 +38,8 @@ PASTA_REGISTROS = Path(os.environ.get(
 
 COPIAR = ["app.js", "styles.css"]                         # iguais para todas
 MODELOS = ["index.html", "manifest.webmanifest", "privacidade.html", "sw.js"]  # com {{CAMPOS}}
+NOME_NO_ICONE = "Recorrida"  # escrito embaixo da marca, em todos os ícones
+FONTE_ICONE = RAIZ / "ferramentas" / "fontes" / "ZillaSlab-Bold.ttf"  # a mesma dos títulos do app
 FOTO_MAX = 1600       # px no lado maior
 FOTO_KB = 300         # peso máximo aproximado
 
@@ -58,7 +60,6 @@ def svg_para_png(svg: Path, lado=1024) -> Image.Image | None:
                 return None
             im = Image.open(png).convert("RGB")
             # o Quick Look põe fundo branco: o quanto o pixel se afasta do branco vira opacidade
-            from PIL import ImageChops
             alfa = ImageChops.invert(im.convert("L")).point(lambda v: min(255, v * 3))
             rgba = im.convert("RGBA"); rgba.putalpha(alfa)
             caixa = alfa.getbbox()
@@ -84,16 +85,43 @@ def logo_branco(im: Image.Image) -> Image.Image:
     return branco
 
 
-def icones(base: Image.Image, cor_fundo: str, dest: Path, margem=0.18):
-    """Ícones quadrados 180/192/512 com o logo no centro (margem para o recorte do Android)."""
-    base = base.convert("RGBA")
+def icones(base: Image.Image, dest: Path):
+    """Ícones quadrados 180/192/512: a marca da propriedade e, embaixo dela, o nome do app (NOME_NO_ICONE).
+
+    A marca diz qual é a fazenda; o nome separa este app de outros da mesma fazenda.
+    base = quadrado opaco com a marca sobre fundo liso (propriedades/<slug>/icone-base.png).
+    """
+    base = base.convert("RGB")
+    fundo = base.getpixel((2, 2))
+    # Recorta só a marca: o que é bem diferente da cor do canto
+    dif = ImageChops.difference(base, Image.new("RGB", base.size, fundo)).convert("L").point(lambda v: 255 if v > 40 else 0)
+    marca = base.crop(dif.getbbox() or (0, 0, *base.size))
+    # O nome sai na cor que mais aparece na marca
+    cor = max(marca.getcolors(marca.width * marca.height),
+              key=lambda c: c[0] if sum(abs(a - b) for a, b in zip(c[1], fundo)) > 120 else 0)[1]
     for lado in (180, 192, 512):
-        fundo = Image.new("RGBA", (lado, lado), cor_fundo)
-        util = int(lado * (1 - 2 * margem))
-        im = base.copy()
-        im.thumbnail((util, util), Image.LANCZOS)
-        fundo.alpha_composite(im, ((lado - im.width) // 2, (lado - im.height) // 2))
-        fundo.convert("RGB").save(dest / f"icon-{lado}.png", optimize=True)
+        # 180 = iPhone (só arredonda os cantos). 192 e 512 = Android, que pode recortar em círculo:
+        # tudo precisa caber no círculo central de 80%
+        if lado == 180:
+            larg_nome, base_nome, topo, alt_marca, larg_marca = 0.84, 0.87, 0.11, 0.50, 0.66
+        else:
+            larg_nome, base_nome, topo, alt_marca, larg_marca = 0.62, 0.74, 0.15, 0.40, 0.46
+        t = lado * 4  # desenha maior e reduz, para a letra sair lisa
+        im = Image.new("RGB", (t, t), fundo)
+        m = ImageOps.contain(marca, (int(t * larg_marca), int(t * alt_marca)), Image.LANCZOS)
+        im.paste(m, ((t - m.width) // 2, int(t * (topo + alt_marca / 2)) - m.height // 2))
+        fonte = ImageFont.truetype(str(FONTE_ICONE), 100)
+        fonte = ImageFont.truetype(str(FONTE_ICONE), 100 * t * larg_nome / fonte.getlength(NOME_NO_ICONE))
+        ImageDraw.Draw(im).text((t / 2, t * base_nome), NOME_NO_ICONE, font=fonte, fill=cor, anchor="ms")
+        im.resize((lado, lado), Image.LANCZOS).save(dest / f"icon-{lado}.png", optimize=True)
+
+
+def icone_base(logo: Image.Image, cor_fundo: str) -> Image.Image:
+    """Logo (fundo transparente) centralizado num quadrado liso."""
+    logo = ImageOps.contain(logo.convert("RGBA"), (820, 820), Image.LANCZOS)
+    im = Image.new("RGBA", (1024, 1024), cor_fundo)
+    im.alpha_composite(logo, ((1024 - logo.width) // 2, (1024 - logo.height) // 2))
+    return im.convert("RGB")
 
 
 def preparar_imagens(cfg: dict, slug: str) -> dict:
@@ -144,18 +172,24 @@ def preparar_imagens(cfg: dict, slug: str) -> dict:
         shutil.copy2(logo_svg, img / "logo-branco.svg")
         aviso("logo-branco: não enviado; usando o próprio logo.svg (envie um logo-branco para ficar melhor sobre a foto)")
 
-    # Ícones
+    # Ícones: a marca sem o nome fica em icone-base.png; o nome do app entra sempre aqui
+    arq_base = PROPS / slug / "icone-base.png"
     icone = tem("icone.png") or tem("icone.jpg")
     if icone:
-        icones(Image.open(icone), cfg["corFundo"], img, margem=0.0)
+        orig = Image.open(icone).convert("RGBA")
+        im = Image.new("RGBA", orig.size, cfg["corFundo"])
+        im.alpha_composite(orig)
+        im.convert("RGB").save(arq_base, optimize=True)
         aviso(f"ícones: de {icone.name}")
     elif logo_img is not None or logo_svg:
         base = logo_img if logo_img is not None else svg_para_png(logo_svg)
         if base is not None:
-            icones(base, cfg["corFundo"], img)
+            icone_base(base, cfg["corFundo"]).save(arq_base, optimize=True)
             aviso("ícones: gerados a partir do logo")
         else:
             aviso("ícones: não foi possível converter o logo.svg; envie um icone.png")
+    if arq_base.exists():
+        icones(Image.open(arq_base), img)
 
     # O que faltou vem da Santa Rita
     nomes = {}
