@@ -37,6 +37,7 @@ const ABA_APARELHOS = "Aparelhos";
 const ABA_FALTAS = "Faltas";
 const ABA_MEDICAMENTOS = "Medicamentos";   // cadastro dos medicamentos
 const ABA_MEDICACOES = "Medicações";       // eventos: uma linha por medicamento aplicado
+const ABA_MOTIVOS = "Motivos";             // uma coluna por motivo, com os medicamentos embaixo
 const ABA_MOVIMENTACOES = "Movimentações"; // eventos de animais: faltando, morte, venda, nascimento...
 const ABA_CONFIG = "Configuração";        // o que muda de uma propriedade para outra (Chave | Valor)
 // Linhas da aba Configuração: [chave, valor padrão, explicação]
@@ -87,6 +88,12 @@ const COL_MEDICACAO = "Medicação (dados, não editar)";
 // Coluna oculta com a contagem, as movimentações e os animais faltando (a aba Movimentações sai dela).
 // As colunas "Animais: ..." guardam a lotação de referência (contados + faltando - de outro potreiro).
 const COL_MOVIMENTO = "Movimentação (dados, não editar)";
+// Onde a pessoa estava ao salvar (só na planilha; não volta para o app)
+const COL_LOCAL = "Local do registro (lat, lon)";
+const COL_LOCAL_PREC = "Local: precisão (m)";
+const COL_LOCAL_POT = "Local: potreiro (pelo contorno)";
+const COL_LOCAL_COCHO = "Local: cocho mais próximo";
+const COLS_LOCAL = [COL_LOCAL, COL_LOCAL_PREC, COL_LOCAL_POT, COL_LOCAL_COCHO];
 const LOTACAO_TXT = { conferida: "Conferida", vazio: "Vazio", "": "Não conferida" };
 
 const CABECALHO_POTREIROS = [
@@ -156,6 +163,8 @@ function configurar() {
   abaAparelhos_();
   abaFaltas_();
   abaMedicamentos_();
+  colunaIniciais_(ss.getSheetByName(ABA_USUARIOS));
+  abaMotivos_();
   if (!ss.getSheetByName(ABA_MEDICACOES)) abaMedicacoes_(); // se já existe, quem atualiza é a sincronização
 
   const vazia = ss.getSheetByName("Página1") || ss.getSheetByName("Sheet1");
@@ -333,6 +342,39 @@ function usuariosAutorizados_() {
   return mapa;
 }
 
+// "Rogério Ferreira" -> "RF"; "Rogério" -> "RO"
+function iniciaisDe_(nome) {
+  const p = String(nome || "").split("@")[0].split(/[\s._-]+/).filter((x) => x && !/^(d[aeo]s?|e)$/i.test(x));
+  if (!p.length) return "";
+  return (p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase();
+}
+
+// Posição (base 1) da coluna "Iniciais" da aba Usuarios; se não existir, cria com uma sugestão para cada um
+function colunaIniciais_(sh) {
+  const nCol = Math.max(sh.getLastColumn(), 3);
+  const i = sh.getRange(1, 1, 1, nCol).getValues()[0].map(norm_).indexOf("iniciais");
+  if (i >= 0) return i + 1;
+  if (nCol + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+  sh.getRange(1, nCol + 1).setValue("Iniciais").setFontWeight("bold");
+  const n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, nCol + 1, n, 1).setValues(sh.getRange(2, 1, n, 2).getValues().map((l) => [iniciaisDe_(l[1] || l[0])]));
+  return nCol + 1;
+}
+
+// Nome e iniciais de todos (inclusive inativos, por causa dos registros antigos). Os e-mails não vão para o app.
+function lerUsuarios_(usuario) {
+  const sh = planilha_().getSheetByName(ABA_USUARIOS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const c = colunaIniciais_(sh);
+  return sh.getRange(2, 1, sh.getLastRow() - 1, c).getValues().filter((l) => String(l[0]).trim()).map((l) => {
+    const email = String(l[0]).trim().toLowerCase();
+    const nome = String(l[1]).trim() || email;
+    const u = { nome: nome === email ? email.split("@")[0] : nome, iniciais: String(l[c - 1]).trim().slice(0, 3).toUpperCase() || iniciaisDe_(nome) };
+    if (email === usuario.email) u.eu = true;
+    return u;
+  });
+}
+
 // ---------------------------------------------------------------------
 // Sincronização: aplica as alterações de cadastro (potreiros novos, cochos,
 // categorias e minerais novos), grava as recorridas e devolve tudo
@@ -360,6 +402,7 @@ function sincronizar_(recebidos, alteracoes, usuario, faltasRecebidas) {
         if (String(atual.atualizado_em) >= String(r.atualizado_em)) return; // a planilha já tem versão igual ou mais nova
         r.registrado_por = atual.registrado_por;
         r.criado_em = atual.criado_em;
+        r.local = atual.local || r.local; // o local é o do primeiro registro
         r.alterado_por = usuario.nome;
         r.sincronizado_em = agora;
         sh.getRange(pos + 2, 1, 1, cab.length).setValues([paraLinha_(r, cab, kgSaco)]);
@@ -367,6 +410,9 @@ function sincronizar_(recebidos, alteracoes, usuario, faltasRecebidas) {
         tocados.push(r);
       } else {
         r.registrado_por = usuario.nome; // quem enviou, conferido pelo login (nome da aba Usuarios)
+        // Lotação refeita ao editar uma transferência: o app já não tem o local; vale o da recorrida que a gerou
+        const mae = !r.local && r.origem ? base.lista[base.indice[r.origem.recorrida_id]] : null;
+        if (mae && mae.local) r.local = mae.local;
         r.alterado_por = "";
         r.sincronizado_em = agora;
         base.indice[r.id] = base.lista.length;
@@ -382,9 +428,10 @@ function sincronizar_(recebidos, alteracoes, usuario, faltasRecebidas) {
     return {
       ok: true,
       usuario: usuario,
-      registros: base.lista,
+      registros: base.lista.map((r) => { const c = Object.assign({}, r); delete c.local; return c; }),
       faltas: sincronizarFaltas_(faltasRecebidas || [], usuario),
-      catalogo: { potreiros: lerPotreiros_(), minerais: lerMinerais_(), categorias: lerCategorias_(), medicamentos: lerMedicamentos_() },
+      catalogo: { potreiros: lerPotreiros_(), minerais: lerMinerais_(), categorias: lerCategorias_(), medicamentos: lerMedicamentos_(),
+        motivos: lerMotivos_(), usuarios: lerUsuarios_(usuario) },
       config: configParaApp_(),
     };
   } finally {
@@ -440,6 +487,17 @@ function aplicarAlteracao_(a, usuario) {
     sh.appendRow(linha);
     const obs = "Incluído pelo app por " + usuario.nome + " em " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
     sh.getRange(sh.getLastRow(), cc ? cc.nome + 1 : 1).setNote(obs);
+    return;
+  }
+
+  // Motivo novo: uma coluna a mais na aba Motivos (os medicamentos são preenchidos na planilha)
+  if (a.tipo === "motivo") {
+    const sh = abaMotivos_();
+    const n = sh.getLastColumn();
+    const cab = n ? sh.getRange(1, 1, 1, n).getValues()[0].map(norm_) : [];
+    if (cab.indexOf(norm_(nome)) >= 0) return;
+    if (n + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+    sh.getRange(1, n + 1).setValue(nome).setFontWeight("bold").setNote("Incluído pelo app por " + usuario.nome);
     return;
   }
 
@@ -530,6 +588,7 @@ function garantirCabecalho_(sh, recebidos) {
   if (cab.indexOf(COL_TEM_MINERAL) < 0) faltam.push(COL_TEM_MINERAL);
   if (cab.indexOf(COL_MEDICACAO) < 0) faltam.push(COL_MEDICACAO);
   if (cab.indexOf(COL_MOVIMENTO) < 0) faltam.push(COL_MOVIMENTO);
+  COLS_LOCAL.forEach((c) => { if (cab.indexOf(c) < 0) faltam.push(c); });
   if (faltam.length) {
     const falta = cab.length + faltam.length - sh.getMaxColumns();
     if (falta > 0) sh.insertColumnsAfter(sh.getMaxColumns(), falta);
@@ -541,6 +600,12 @@ function garantirCabecalho_(sh, recebidos) {
       const i = cab.indexOf(col);
       sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat("@");
       sh.hideColumns(i + 1);
+    });
+    COLS_LOCAL.forEach((col) => {
+      if (faltam.indexOf(col) < 0) return;
+      const i = cab.indexOf(col);
+      sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat(col === COL_LOCAL_PREC ? "0" : "@");
+      sh.showColumns(i + 1); // coluna criada ao lado de uma oculta pode nascer oculta
     });
   }
   return cab;
@@ -578,6 +643,11 @@ function lerRegistros_(sh, cab) {
         if (mv.gerados) r.gerados = mv.gerados;
         if (mv.origem) r.origem = mv.origem;
       } catch (e) { /* coluna corrompida: ignora */ }
+    }
+    const val = (col) => { const i = cab.indexOf(col); return i >= 0 ? String(l[i]).trim() : ""; };
+    const ll = val(COL_LOCAL).split(",").map(Number);
+    if (val(COL_LOCAL) && ll.length === 2 && isFinite(ll[0]) && isFinite(ll[1])) {
+      r.local = { lat: ll[0], lon: ll[1], precisao: Number(val(COL_LOCAL_PREC)) || "", potreiro: val(COL_LOCAL_POT), cocho: val(COL_LOCAL_COCHO) };
     }
     for (let i = CABECALHO.length; i < cab.length; i++) {
       const q = Number(l[i]);
@@ -629,6 +699,13 @@ function paraLinha_(r, cab, kgSaco) {
     }
     if (c === COL_TEM_MINERAL) return r.tem_mineral ? "SIM" : "";
     if (c === COL_MEDICACAO) return r.medicacao ? JSON.stringify(r.medicacao) : "";
+    if (COLS_LOCAL.indexOf(c) >= 0) {
+      const lc = r.local;
+      if (!lc || !isFinite(Number(lc.lat)) || !isFinite(Number(lc.lon))) return "";
+      if (c === COL_LOCAL) return Number(lc.lat).toFixed(6) + ", " + Number(lc.lon).toFixed(6);
+      if (c === COL_LOCAL_PREC) return Math.round(Number(lc.precisao)) || "";
+      return String((c === COL_LOCAL_POT ? lc.potreiro : lc.cocho) || "").slice(0, 200);
+    }
     if (c === COL_MOVIMENTO) {
       const mv = {};
       if (r.lotacao === "conferida" && r.contados && r.contados.length) mv.contados = r.contados;
@@ -671,6 +748,56 @@ function abaMedicamentos_() {
 function colunaTipo_(sh) {
   if (!sh.getLastColumn()) return -1;
   return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(norm_).findIndex((c) => c.indexOf("tipo") === 0);
+}
+
+// ---------------------------------------------------------------------
+// Aba Motivos: na linha 1, um motivo por coluna; embaixo, os medicamentos usados para ele.
+// Ao ser criada, já vem com os motivos e medicamentos lançados até agora em animais específicos.
+// ---------------------------------------------------------------------
+function abaMotivos_() {
+  const ss = planilha_();
+  let sh = ss.getSheetByName(ABA_MOTIVOS);
+  if (sh) return sh;
+  const reg = ss.getSheetByName(ABA_REGISTROS);
+  const cab = reg && reg.getLastColumn() ? reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0].map(String) : [];
+  const usados = {};
+  const ordem = [];
+  (cab.length ? lerRegistros_(reg, cab).lista : []).forEach((r) => {
+    if (r.excluido || !r.medicacao) return;
+    (r.medicacao.animais || []).forEach((a) => {
+      const nome = String(a.motivo || "").trim();
+      const k = norm_(nome);
+      if (!k) return;
+      if (!usados[k]) { usados[k] = { nome: nome[0].toUpperCase() + nome.slice(1), vezes: 0, meds: [] }; ordem.push(k); }
+      usados[k].vezes++;
+      (a.itens || []).forEach((m) => { if (usados[k].meds.indexOf(m.medicamento) < 0) usados[k].meds.push(m.medicamento); });
+    });
+  });
+  let cols = ordem.map((k) => usados[k]).sort((a, b) => b.vezes - a.vezes);
+  if (!cols.length) cols = ["Bicheira", "Pneumonia", "Tristeza"].map((nome) => ({ nome: nome, meds: [] }));
+
+  sh = ss.insertSheet(ABA_MOTIVOS);
+  if (cols.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
+  const altura = 1 + Math.max.apply(null, cols.map((c) => c.meds.length));
+  const linhas = [];
+  for (let i = 0; i < altura; i++) linhas.push(cols.map((c) => (i === 0 ? c.nome : c.meds[i - 1] || "")));
+  sh.getRange(1, 1, altura, cols.length).setValues(linhas);
+  sh.getRange(1, 1, 1, sh.getMaxColumns()).setFontWeight("bold").setBackground("#2f5b8a").setFontColor("#ffffff");
+  sh.setFrozenRows(1);
+  // Lista suspensa com os nomes da aba Medicamentos
+  sh.getRange(2, 1, sh.getMaxRows() - 1, sh.getMaxColumns()).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInRange(abaMedicamentos_().getRange("A2:A"), true).setAllowInvalid(true).build());
+  return sh;
+}
+
+function lerMotivos_() {
+  const sh = abaMotivos_();
+  if (!sh.getLastColumn()) return [];
+  const v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), sh.getLastColumn()).getValues();
+  return v[0].map((nome, i) => ({
+    nome: String(nome).trim(),
+    medicamentos: v.slice(1).map((l) => String(l[i]).trim()).filter((m) => m),
+  })).filter((m) => m.nome);
 }
 
 // Devolve { sh, refazer }: refazer = o cabeçalho era de uma versão anterior e as linhas precisam ser refeitas
@@ -770,13 +897,13 @@ function linhasMedicacao_(r, unidade) {
   if (r.excluido || !med) return [];
   const p = String(r.data || "").split("-");
   const data = p.length === 3 ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])) : "";
-  const linha = (qtd, m, brincos, motivo, categorias) =>
-    [data, r.potreiro, APLICADO_EM[med.modo === "animais" ? "animais" : "lote"], categorias, qtd, Number(m.dose),
+  const linha = (onde, qtd, m, brincos, motivo, categorias) =>
+    [data, r.potreiro, onde, categorias, qtd, Number(m.dose),
       qtd ? Math.round(Number(qtd) * Number(m.dose) * 100) / 100 : "", unidade(m.medicamento), m.medicamento, brincos, motivo, r.registrado_por || "", r.id];
   // Lote: o medicamento pode ter ido só para algumas categorias (qtd = soma delas)
-  if (med.modo !== "animais") return (med.itens || []).map((m) => (m.categorias && m.categorias.length)
-    ? linha(m.qtd || "", m, "", "", m.categorias.join(", ")).map((v, i) => (i === 2 ? "Categorias do lote" : v))
-    : linha(med.qtd || "", m, "", "", "Todas"));
+  const doLote = (med.itens || []).map((m) => (m.categorias && m.categorias.length)
+    ? linha("Categorias do lote", m.qtd || "", m, "", "", m.categorias.join(", "))
+    : linha(APLICADO_EM.lote, med.qtd || "", m, "", "", "Todas"));
   // Animais: junta os que receberam o mesmo medicamento, dose e motivo (brinco é opcional)
   const grupos = {};
   const ordem = [];
@@ -787,12 +914,13 @@ function linhasMedicacao_(r, unidade) {
     if (!b) grupos[k].semBrinco++;
     else if (grupos[k].brincos.indexOf(b) < 0) grupos[k].brincos.push(b);
   }));
-  return ordem.map((k) => {
+  // A mesma recorrida pode ter os dois: primeiro o lote, depois os animais
+  return doLote.concat(ordem.map((k) => {
     const g = grupos[k];
     const sem = g.semBrinco ? (g.semBrinco === 1 ? "1 sem brinco" : g.semBrinco + " sem brinco") : "";
     const txt = g.brincos.join(", ") + (g.brincos.length && sem ? " + " : "") + sem;
-    return linha(g.brincos.length + g.semBrinco, g.m, txt, g.motivo, "");
-  });
+    return linha(APLICADO_EM.animais, g.brincos.length + g.semBrinco, g.m, txt, g.motivo, "");
+  }));
 }
 
 // Refaz as linhas das recorridas gravadas agora, em ordem de data

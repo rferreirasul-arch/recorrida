@@ -57,7 +57,12 @@ O servidor manda essa configuração no `sync` e no `ping`, e o app guarda no ap
 **Recorridas**: uma linha por recorrida. Colunas fixas (Data, Potreiro, Lotação, Total animais, Animais, Sacos, Kg,
 Mineral, Observações…) e **uma coluna por categoria** (`Animais: Vacas`) e **por mineral** (`Sacos: Proteico 30 M`),
 criadas sozinhas conforme aparecem. Isso facilita tabela dinâmica. Lotação: `Conferida`, `Vazio` ou `Não conferida`
-(quando só foi colocado mineral).
+(quando só foi colocado mineral). No fim, quatro colunas com o **local do registro**: coordenadas, precisão, potreiro
+(pelo contorno) e cocho mais próximo. Vale o local do primeiro salvamento; sem GPS ou sem permissão, ficam em branco.
+O servidor não devolve o local ao app. A lotação criada em outro potreiro por transferência leva o mesmo local.
+
+**Usuarios**: e-mail, nome, ativo e **Iniciais** (até 3 letras, sugeridas pelo servidor; dá para mudar). As iniciais
+aparecem no cartão de cada registro. O app recebe nome e iniciais, nunca os e-mails.
 
 **Potreiros**: nome, nomes alternativos (a busca também procura neles), Ativo, dois cochos e o contorno.
 - Cocho: texto `lat, lon` (pode colar no Google Maps). O app grava sozinho quando alguém marca o cocho.
@@ -70,6 +75,10 @@ criadas sozinhas conforme aparecem. Isso facilita tabela dinâmica. Lotação: `
 
 **Medicamentos**: nome, nomes alternativos, unidade da dose, Ativo e **Tipo** (Vermífugo, Carrapaticida, Endectocida…;
 dá para digitar outro ou mais de um separado por vírgula). O Tipo alimenta a sanidade do Painel.
+**Motivos**: um motivo por coluna (nome na linha 1) e os medicamentos dele embaixo. A medicação em animais específicos
+começa pelo motivo. Motivo novo incluído pelo app vira uma coluna; os medicamentos são completados na planilha.
+**Medicação do lote e de animais específicos** podem ir na mesma recorrida: são salvas juntas, e o Painel soma as duas
+(a sanidade por potreiro conta só o que foi aplicado no lote).
 **Medicações**: montada pelo servidor a partir das recorridas (não editar). Uma linha por medicamento, com as
 categorias que receberam, a quantidade de animais, a dose por animal e o **total aplicado** (dose × animais).
 **Movimentações**: montada pelo servidor (não editar). Ao conferir os animais, o app compara a contagem com a
