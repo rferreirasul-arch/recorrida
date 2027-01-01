@@ -2333,6 +2333,18 @@ function iconeQuem(r) {
   return `<span class="quem-ini" style="background:${CORES_USUARIO[n % CORES_USUARIO.length]}" role="img" title="Registrado por ${esc(nome)}" aria-label="Registrado por ${esc(nome)}">${esc(ini)}</span>`;
 }
 
+// Horário e local do primeiro salvamento (aparece só no computador: .reg-salvo no styles.css).
+// Dentro do contorno de um potreiro vale ele; fora, o cocho mais próximo.
+function txtSalvo(r) {
+  const t = new Date(r.criado_em || "");
+  if (isNaN(t)) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  const dia = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+  const l = r.local || r.onde; // ainda não enviado: local do aparelho; depois, o que a planilha devolve
+  return `Salvo ${dia === r.data ? "" : `em ${fmtData(dia)} `}às ${p(t.getHours())}:${p(t.getMinutes())}`
+    + (l?.potreiro ? ` · Local: ${l.potreiro}` : l?.cocho ? ` · Cocho mais próximo: ${l.cocho}` : "");
+}
+
 function cartao(r) {
   const [a, m, d] = (r.data || "--").split("-");
   const badges = [
@@ -2361,6 +2373,7 @@ function cartao(r) {
         ${r.medicacao ? `<div class="reg-linha"><i>Medicamentos</i>${htmlMed(r.medicacao)}</div>` : ""}
         ${fs.length ? `<div class="reg-linha"><i>Falta no depósito</i>${fs.map((f) => esc(f.mineral) + (f.reposto_em ? " (reposto)" : "")).join(" · ")}</div>` : ""}
         ${r.obs ? `<div class="reg-obs">${esc(r.obs)}</div>` : ""}
+        ${txtSalvo(r) ? `<div class="reg-salvo">${esc(txtSalvo(r))}</div>` : ""}
       </div>
       <div class="reg-dir">
         <span class="estado ${r._pendente ? "pend" : ""}">${r._pendente ? "⏳ aguardando envio" : "✓ sincronizado"}${iconeQuem(r)}</span>
@@ -2675,6 +2688,50 @@ function renderPainel() {
 // =====================================================================
 // Navegação e inicialização
 // =====================================================================
+// iPhone, app na tela de início: depois de fechar o teclado, o iOS 26 às vezes continua achando que a tela está
+// encurtada, e a barra de abas fica parada no meio da página. A barra só volta quando a tela recupera a altura;
+// se não recuperar, o app força o iOS a medir de novo e, em último caso, desce a barra a diferença que faltou.
+const IPHONE_INSTALADO = navigator.standalone === true && /iPhone|iPod/.test(navigator.userAgent);
+const alturaCheia = {}; // maior altura já vista, por largura da tela (em pé / deitado)
+let ultimaRolagem = 0;
+let relogioBarra = null;
+function faltaAltura() {
+  const l = window.innerWidth;
+  alturaCheia[l] = Math.max(alturaCheia[l] || 0, window.innerHeight);
+  return alturaCheia[l] - window.innerHeight;
+}
+let desvioBarra = 0;
+const barraForaDoLugar = () => Math.abs(faltaAltura() - desvioBarra) > 1;
+function desviarBarra(px) {
+  desvioBarra = px;
+  document.documentElement.style.setProperty("--desvio-barra", `${px}px`);
+}
+
+function acertarBarra() {
+  clearInterval(relogioBarra);
+  const inicio = Date.now();
+  let remediu = false;
+  const passo = () => {
+    if (document.activeElement?.matches?.("input, textarea, select")) { clearInterval(relogioBarra); return; } // teclado em uso
+    const falta = faltaAltura();
+    const t = Date.now() - inicio;
+    if (falta > 1 && t < 600) return; // o teclado ainda está fechando
+    if (falta > 1 && !remediu && Date.now() - ultimaRolagem > 200) {
+      remediu = true;
+      const app = $("#app"), y = window.scrollY;
+      app.style.display = "none";
+      void app.offsetHeight;
+      app.style.display = "";
+      window.scrollTo(0, y);
+    }
+    desviarBarra(Math.max(0, faltaAltura()));
+    document.body.classList.remove("digitando");
+    if (t > 3000) clearInterval(relogioBarra);
+  };
+  relogioBarra = setInterval(passo, 100);
+  passo();
+}
+
 const TITULOS = { registro: "Recorrida", lotacao: "Lotação dos potreiros", consulta: "Registros", painel: "Painel" };
 
 function mostrarAba(nome) {
@@ -2911,8 +2968,16 @@ function ligarEventos() {
   const ehCampo = (el) => el?.matches?.("input, textarea, select");
   document.addEventListener("focusin", (e) => { if (ehCampo(e.target)) document.body.classList.add("digitando"); });
   document.addEventListener("focusout", () => setTimeout(() => {
-    if (!ehCampo(document.activeElement)) document.body.classList.remove("digitando");
+    if (ehCampo(document.activeElement)) return;
+    if (IPHONE_INSTALADO) acertarBarra();
+    else document.body.classList.remove("digitando");
   }, 150));
+  if (IPHONE_INSTALADO) {
+    window.addEventListener("resize", acertarBarra);
+    window.visualViewport?.addEventListener("resize", acertarBarra);
+    window.addEventListener("scroll", () => { ultimaRolagem = Date.now(); if (barraForaDoLugar()) acertarBarra(); }, { passive: true });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") acertarBarra(); });
+  }
   window.addEventListener("online", () => sincronizar());
   window.addEventListener("offline", atualizarStatus);
   document.addEventListener("visibilitychange", () => {
@@ -2934,6 +2999,7 @@ async function iniciar() {
   faltas = ((await db.ler("faltas")) || []).map(corrigirData);
   configPlanilha = (await db.ler("config")) || {};
   $("#falta-combo").appendChild(combo("mineral"));
+  faltaAltura(); // guarda a altura da tela antes do primeiro teclado
   ligarEventos();
   limparForm();
   renderTudo();

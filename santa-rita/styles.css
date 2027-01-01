@@ -387,6 +387,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .reg-linha { font-size: .95rem; margin-top: 3px; }
 .reg-linha i { font-style: normal; color: var(--muted); font-size: .85rem; margin-right: 4px; }
 .reg-obs { margin-top: 4px; font-size: .92rem; color: var(--muted); }
+.reg-salvo { display: none; margin-top: 6px; font-size: .8rem; color: var(--muted); }
+@media (min-width: 720px) and (hover: hover) and (pointer: fine) { .reg-salvo { display: block; } } /* só no computador */
 .reg-dir { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .reg-dir .btns { display: flex; gap: 6px; }
 .estado { font-size: .78rem; color: var(--muted); white-space: nowrap; }
@@ -526,6 +528,7 @@ td.alerta { color: var(--perda); font-weight: 700; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--brand); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  transform: translateY(var(--desvio-barra, 0px)); /* correção do iPhone: acertarBarra() no app.js */
 }
 body.digitando .tabbar { display: none; }
 .tabbar button {
@@ -536,7 +539,7 @@ body.digitando .tabbar { display: none; }
 .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+  position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom) - var(--desvio-barra, 0px)); transform: translate(-50%, 20px);
   background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; font-size: .95rem;
   opacity: 0; pointer-events: none; transition: .25s; max-width: calc(100% - 32px); text-align: center; z-index: 40;
 }

@@ -62,7 +62,8 @@ Mineral, Observações…) e **uma coluna por categoria** (`Animais: Vacas`) e *
 criadas sozinhas conforme aparecem. Isso facilita tabela dinâmica. Lotação: `Conferida`, `Vazio` ou `Não conferida`
 (quando só foi colocado mineral). No fim, quatro colunas com o **local do registro**: coordenadas, precisão, potreiro
 (pelo contorno) e cocho mais próximo. Vale o local do primeiro salvamento; sem GPS ou sem permissão, ficam em branco.
-O servidor não devolve o local ao app. A lotação criada em outro potreiro por transferência leva o mesmo local.
+O servidor devolve ao app só o nome do potreiro ou do cocho (`onde`), nunca as coordenadas; no computador, o cartão de
+cada registro mostra o horário e esse local. A lotação criada em outro potreiro por transferência leva o mesmo local.
 
 **Usuarios**: e-mail, nome, ativo e **Iniciais** (até 3 letras, sugeridas pelo servidor; dá para mudar). As iniciais
 aparecem no cartão de cada registro. O app recebe nome e iniciais, nunca os e-mails.
