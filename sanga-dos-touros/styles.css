@@ -387,8 +387,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .reg-linha { font-size: .95rem; margin-top: 3px; }
 .reg-linha i { font-style: normal; color: var(--muted); font-size: .85rem; margin-right: 4px; }
 .reg-obs { margin-top: 4px; font-size: .92rem; color: var(--muted); }
-.reg-salvo { display: none; margin-top: 6px; font-size: .8rem; color: var(--muted); }
-@media (min-width: 720px) and (hover: hover) and (pointer: fine) { .reg-salvo { display: block; } } /* só no computador */
 .reg-dir { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .reg-dir .btns { display: flex; gap: 6px; }
 .estado { font-size: .78rem; color: var(--muted); white-space: nowrap; }

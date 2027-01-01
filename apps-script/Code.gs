@@ -428,7 +428,7 @@ function sincronizar_(recebidos, alteracoes, usuario, faltasRecebidas) {
     return {
       ok: true,
       usuario: usuario,
-      registros: base.lista.map(paraApp_),
+      registros: base.lista.map((r) => { const c = Object.assign({}, r); delete c.local; return c; }),
       faltas: sincronizarFaltas_(faltasRecebidas || [], usuario),
       catalogo: { potreiros: lerPotreiros_(), minerais: lerMinerais_(), categorias: lerCategorias_(), medicamentos: lerMedicamentos_(),
         motivos: lerMotivos_(), usuarios: lerUsuarios_(usuario) },
@@ -437,15 +437,6 @@ function sincronizar_(recebidos, alteracoes, usuario, faltasRecebidas) {
   } finally {
     lock.releaseLock();
   }
-}
-
-// O app recebe só o nome do potreiro ou do cocho onde a recorrida foi salva; as coordenadas ficam na planilha
-function paraApp_(r) {
-  const c = Object.assign({}, r);
-  delete c.local;
-  delete c.onde;
-  if (r.local && (r.local.potreiro || r.local.cocho)) c.onde = { potreiro: r.local.potreiro || "", cocho: r.local.cocho || "" };
-  return c;
 }
 
 // ---------------------------------------------------------------------

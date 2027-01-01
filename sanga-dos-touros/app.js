@@ -2333,18 +2333,6 @@ function iconeQuem(r) {
   return `<span class="quem-ini" style="background:${CORES_USUARIO[n % CORES_USUARIO.length]}" role="img" title="Registrado por ${esc(nome)}" aria-label="Registrado por ${esc(nome)}">${esc(ini)}</span>`;
 }
 
-// Horário e local do primeiro salvamento (aparece só no computador: .reg-salvo no styles.css).
-// Dentro do contorno de um potreiro vale ele; fora, o cocho mais próximo.
-function txtSalvo(r) {
-  const t = new Date(r.criado_em || "");
-  if (isNaN(t)) return "";
-  const p = (n) => String(n).padStart(2, "0");
-  const dia = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
-  const l = r.local || r.onde; // ainda não enviado: local do aparelho; depois, o que a planilha devolve
-  return `Salvo ${dia === r.data ? "" : `em ${fmtData(dia)} `}às ${p(t.getHours())}:${p(t.getMinutes())}`
-    + (l?.potreiro ? ` · Local: ${l.potreiro}` : l?.cocho ? ` · Cocho mais próximo: ${l.cocho}` : "");
-}
-
 function cartao(r) {
   const [a, m, d] = (r.data || "--").split("-");
   const badges = [
@@ -2373,7 +2361,6 @@ function cartao(r) {
         ${r.medicacao ? `<div class="reg-linha"><i>Medicamentos</i>${htmlMed(r.medicacao)}</div>` : ""}
         ${fs.length ? `<div class="reg-linha"><i>Falta no depósito</i>${fs.map((f) => esc(f.mineral) + (f.reposto_em ? " (reposto)" : "")).join(" · ")}</div>` : ""}
         ${r.obs ? `<div class="reg-obs">${esc(r.obs)}</div>` : ""}
-        ${txtSalvo(r) ? `<div class="reg-salvo">${esc(txtSalvo(r))}</div>` : ""}
       </div>
       <div class="reg-dir">
         <span class="estado ${r._pendente ? "pend" : ""}">${r._pendente ? "⏳ aguardando envio" : "✓ sincronizado"}${iconeQuem(r)}</span>
